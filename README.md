@@ -79,18 +79,29 @@ sudo usermod -aG docker ubuntu && newgrp docker
 #
 - <b id="Jenkins">Install and configure Jenkins (Master machine)</b>
 ```bash
+# 1. Update system
 sudo apt update -y
+
+# 2. Install Java (required for Jenkins)
 sudo apt install fontconfig openjdk-17-jre -y
 
-sudo wget -O /usr/share/keyrings/jenkins-keyring.asc \
-  https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key
-  
-echo "deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc]" \
-  https://pkg.jenkins.io/debian-stable binary/ | sudo tee \
-  /etc/apt/sources.list.d/jenkins.list > /dev/null
-  
-sudo apt-get update -y
-sudo apt-get install jenkins -y
+# 3. Create keyrings directory (IMPORTANT - new standard)
+sudo mkdir -p /etc/apt/keyrings
+
+# 4. Download correct Jenkins key (UPDATED)
+curl -fsSL https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key \
+  | sudo tee /etc/apt/keyrings/jenkins-keyring.asc > /dev/null
+
+# 5. Add Jenkins repo with proper signing
+echo "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc]" \
+  https://pkg.jenkins.io/debian-stable binary/ \
+  | sudo tee /etc/apt/sources.list.d/jenkins.list > /dev/null
+
+# 6. Update again
+sudo apt update -y
+
+# 7. Install Jenkins
+sudo apt install jenkins -y
 ```
 - <b>Now, access Jenkins Master on the browser on port 8080 and configure it</b>.
 #
@@ -107,10 +118,10 @@ sudo apt-get install jenkins -y
 
   - Install **kubectl** (Master machine)(<a href="https://github.com/DevMadhup/DevOps-Tools-Installations/blob/main/Kubectl/Kubectl.sh">Setup kubectl </a>)
   ```bash
-  curl -o kubectl https://amazon-eks.s3.us-west-2.amazonaws.com/1.19.6/2021-01-05/bin/linux/amd64/kubectl
-  chmod +x ./kubectl
-  sudo mv ./kubectl /usr/local/bin
-  kubectl version --short --client
+ curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+ chmod +x kubectl
+ sudo mv kubectl /usr/local/bin/
+ kubectl version --client
   ```
 
   - Install **eksctl** (Master machine) (<a href="https://github.com/DevMadhup/DevOps-Tools-Installations/blob/main/eksctl%20/eksctl.sh">Setup eksctl</a>)
@@ -123,21 +134,21 @@ sudo apt-get install jenkins -y
   - <b>Create EKS Cluster (Master machine)</b>
   ```bash
   eksctl create cluster --name=wanderlust \
-                      --region=us-east-2 \
+                      --region=us-east-1 \
                       --version=1.30 \
                       --without-nodegroup
   ```
   - <b>Associate IAM OIDC Provider (Master machine)</b>
   ```bash
   eksctl utils associate-iam-oidc-provider \
-    --region us-east-2 \
+    --region us-east-1 \
     --cluster wanderlust \
     --approve
   ```
   - <b>Create Nodegroup (Master machine)</b>
   ```bash
   eksctl create nodegroup --cluster=wanderlust \
-                       --region=us-east-2 \
+                       --region=us-east-1 \
                        --name=wanderlust \
                        --node-type=t2.large \
                        --nodes=2 \
@@ -210,9 +221,12 @@ docker run -itd --name SonarQube-Server -p 9000:9000 sonarqube:lts-community
 #
 - <b id="Trivy">Install Trivy (Jenkins Worker)</b>
 ```bash
-sudo apt-get install wget apt-transport-https gnupg lsb-release -y
-wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo apt-key add -
-echo deb https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main | sudo tee -a /etc/apt/sources.list.d/trivy.list
+sudo apt-get install wget gnupg -y
+wget -qO - https://get.trivy.dev/deb/public.key \
+  | gpg --dearmor \
+  | sudo tee /usr/share/keyrings/trivy.gpg > /dev/null
+echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://get.trivy.dev/deb generic main" \
+  | sudo tee /etc/apt/sources.list.d/trivy.list
 sudo apt-get update -y
 sudo apt-get install trivy -y
 ```
@@ -224,7 +238,7 @@ sudo apt-get install trivy -y
   ```
   - <b>Apply argocd manifest</b>
   ```bash
-  kubectl apply -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+ kubectl apply --server-side -n argocd -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
   ```
   - <b>Make sure all pods are running in argocd namespace</b>
   ```bash
@@ -232,7 +246,10 @@ sudo apt-get install trivy -y
   ```
   - <b>Install argocd CLI</b>
   ```bash
-  sudo curl --silent --location -o /usr/local/bin/argocd https://github.com/argoproj/argo-cd/releases/download/v2.4.7/argocd-linux-amd64
+  VERSION=$(curl -s https://api.github.com/repos/argoproj/argo-cd/releases/latest | grep tag_name | cut -d '"' -f 4)
+
+ sudo curl -sSL -o /usr/local/bin/argocd https://github.com/argoproj/argo-cd/releases/download/$VERSION/argocd-linux-amd64
+
   ```
   - <b>Provide executable permission</b>
   ```bash
